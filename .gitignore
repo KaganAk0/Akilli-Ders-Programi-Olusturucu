@@ -1,0 +1,32 @@
+# Python / Virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+
+# Build / Release binaries (repoya konmaz)
+build/
+dist/
+*.spec
+*.exe
+*.AppImage
+*.appimage
+AppDir/
+
+# Kullanıcıya özel kayıtlı okul konfigürasyonları
+configs/*.json
+*.json
+!package.json
+
+# Çıktılar ve geçici dosyalar
+test_out/
+*.pdf
+*.png
+*.jpg
+*.jpeg
+*.xlsx
+.DS_Store
+Thumbs.db

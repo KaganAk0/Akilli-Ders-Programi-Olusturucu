@@ -1,0 +1,88 @@
+name: Build & Release (AppImage + Windows EXE)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux-appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies and PyInstaller
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-cursor0 libegl1 libxkbcommon-x11-0 fuse file wget
+          pip install -r requirements.txt pyinstaller
+      - name: Build Linux binary
+        run: |
+          pyinstaller --noconfirm --onedir --windowed --name "DersProgramiOlusturucu" main.py
+      - name: Package AppImage (Pardus 19-23 / Debian 12)
+        run: |
+          mkdir -p AppDir/usr/bin AppDir/usr/share/applications AppDir/usr/share/icons/hicolor/256x256/apps
+          cp -r dist/DersProgramiOlusturucu/* AppDir/usr/bin/
+          cat << 'EOF' > AppDir/AppRun
+          #!/bin/bash
+          HERE="$(dirname "$(readlink -f "${0}")")"
+          export QT_QPA_PLATFORM_PLUGIN_PATH="$HERE/usr/bin/_internal/PySide6/Qt/plugins"
+          exec "$HERE/usr/bin/DersProgramiOlusturucu" "$@"
+          EOF
+          chmod +x AppDir/AppRun
+          cat << 'EOF' > AppDir/ders-programi.desktop
+          [Desktop Entry]
+          Type=Application
+          Name=Akilli Ders Programi Olusturucu
+          Exec=DersProgramiOlusturucu
+          Icon=ders-programi
+          Categories=Education;Office;
+          EOF
+          python3 -c "from PIL import Image, ImageDraw; im=Image.new('RGBA',(256,256),(30,58,95,255)); im.save('AppDir/ders-programi.png')"
+          cp AppDir/ders-programi.png AppDir/usr/share/icons/hicolor/256x256/apps/ders-programi.png
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O appimagetool
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run AppDir DersProgramiOlusturucu-x86_64.AppImage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: DersProgramiOlusturucu-x86_64.AppImage
+
+  build-windows-exe:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies and PyInstaller
+        run: |
+          pip install -r requirements.txt pyinstaller
+      - name: Build Windows EXE
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --name "DersProgramiOlusturucu" main.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/DersProgramiOlusturucu.exe
+
+  release:
+    needs: [build-linux-appimage, build-windows-exe]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            artifacts/linux-appimage/DersProgramiOlusturucu-x86_64.AppImage
+            artifacts/windows-exe/DersProgramiOlusturucu.exe
