@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Akıllı Ders Programı Oluşturucu — WASM</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.26.2/full/pyodide.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <h1>Akıllı Ders Programı Oluşturucu</h1>
+      <span id="wasmBadge" class="wasm-badge">WASM Yükleniyor...</span>
+    </div>
+    <div class="toolbar">
+      <label class="btn">JSON Aç <input id="fileJson" type="file" accept=".json" hidden /></label>
+      <button id="btnExportJson" class="btn">JSON Kaydet</button>
+      <button id="btnExportPdf" class="btn btn-primary">PDF / Yazdır</button>
+      <button id="btnExportPng" class="btn">PNG İndir</button>
+      <button id="btnExportXlsx" class="btn">Excel (.xlsx)</button>
+    </div>
+  </header>
+
+  <nav class="mode-tabs">
+    <button id="btnTabSingle" class="tab-btn active">Tekli (Single) Mod — Canva</button>
+    <button id="btnTabMulti" class="tab-btn">Çoklu (Multi) Mod — Akıllı Planlayıcı</button>
+  </nav>
+
+  <!-- TEKLİ MOD -->
+  <section id="singleView" class="single-layout">
+    <aside class="side-card">
+      <h3>Sınıf, Stil & Kenar Boşluğu</h3>
+      <div class="field-row"><label>Sınıf</label><select id="selClass"></select></div>
+      <div class="field-row">
+        <label>Stil</label>
+        <select id="selStyle">
+          <option value="1">1. MEB Klasik</option>
+          <option value="2">2. aSc Tarzı (Reklamsız)</option>
+          <option value="3">3. Modern Radiuslu</option>
+        </select>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <div class="field-row"><label>Üst (mm)</label><input id="mTop" type="number" min="5" max="35" /></div>
+        <div class="field-row"><label>Alt (mm)</label><input id="mBot" type="number" min="5" max="35" /></div>
+        <div class="field-row"><label>Sol (mm)</label><input id="mLeft" type="number" min="5" max="35" /></div>
+        <div class="field-row"><label>Sağ (mm)</label><input id="mRight" type="number" min="5" max="35" /></div>
+      </div>
+      <h3>Sürükle-Bırak / Dokun-Seç Paleti</h3>
+      <div id="paletteList" class="palette-list"></div>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div id="a4Sheet" class="a4-sheet"></div>
+    </main>
+
+    <aside class="side-card">
+      <h3>Seçili Öğe Düzenleyici</h3>
+      <div id="inspectorBox"><p style="font-size:12px;color:#64748b">Düzenlemek için A4 belgeden bir başlık, saat veya ders hücresine tıklayın.</p></div>
+    </aside>
+  </section>
+
+  <!-- ÇOKLU MOD -->
+  <section id="multiView" class="multi-layout panel-hidden">
+    <div class="multi-grid">
+      <div class="side-card">
+        <h3>1. Okul Bilgileri</h3>
+        <div class="field-row"><label>Okul Adı</label><input id="mSchool" /></div>
+        <div class="field-row"><label>Kaymakamlık</label><input id="mDistrict" /></div>
+        <div class="field-row"><label>Okul Müdürü</label><input id="mPrincipal" /></div>
+        <div class="field-row"><label>Oluşturulma Tarihi</label><input id="mDate" /></div>
+        <button id="btnSaveSchool" class="btn btn-primary">Okul Bilgilerini Kaydet</button>
+      </div>
+
+      <div class="side-card">
+        <h3>2. Öğretmen Kadrosu & Boş Günler</h3>
+        <div style="overflow:auto;max-height:240px">
+          <table class="data-table">
+            <thead><tr><th>Ad Soyad</th><th>Dersler</th><th>Boş Gün</th><th></th></tr></thead>
+            <tbody id="tblTeachersBody"></tbody>
+          </table>
+        </div>
+        <button id="btnAddTeacher" class="btn">+ Öğretmen Ekle</button>
+      </div>
+    </div>
+
+    <div class="multi-grid">
+      <div class="side-card">
+        <h3>3. Kademe & Ders Puanları</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <select id="selLevel" class="btn">
+            <option>Ortaokul (5-8)</option>
+            <option>İlkokul (1-4)</option>
+            <option>Lise (9-12)</option>
+          </select>
+          <button id="btnLoadLevel" class="btn">Kademe Derslerini Yükle</button>
+        </div>
+        <div style="overflow:auto;max-height:250px">
+          <table class="data-table">
+            <thead><tr><th>Kod</th><th>Ders Adı</th><th>Puan</th><th>Bağlı</th></tr></thead>
+            <tbody id="tblSubjectsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <h3>4. Sınıf Atamaları & WASM Dağıtım</h3>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <select id="selMultiClass" class="btn"></select>
+          <button id="btnBulkClasses" class="btn">+ Toplu Şube (A-F)</button>
+        </div>
+        <div style="overflow:auto;max-height:220px">
+          <table class="data-table">
+            <thead><tr><th>Ders</th><th>Saat</th><th>Öğretmen</th><th>İstisna</th></tr></thead>
+            <tbody id="tblAssignBody"></tbody>
+          </table>
+        </div>
+        <label style="font-size:12px"><input type="checkbox" id="chkAvoidPe" checked /> Beden / Spor derslerini aynı saate getirme</label>
+        <button id="btnRunWasm" class="btn btn-primary">WASM Akıllı Algoritma ile Dağıt</button>
+        <pre id="wasmReport" style="font-size:11px;background:#f8fafc;padding:8px;border-radius:6px;white-space:pre-wrap"></pre>
+      </div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
