@@ -60,7 +60,7 @@
 - **MEB K12 Staff Scraper:** Paste a school's `teskilat.php` URL to import the principal and teachers with branch mappings.
 - **OCR Schedule Importer:** Convert existing timetable images or PDFs into editable digital schedules.
 - **3 Export Styles:** MEB Classic (`S.No` staff/room table), ad-free aSc-style block layout, and Modern Rounded Cards.
-- **Cross-Platform Output:** Desktop app (AppImage / Windows `.exe`) and a zero-install browser version via GitHub Pages (`gh-pages`).
+- **Cross-Platform Output:** Desktop app (AppImage / Windows `.exe`) and a zero-install browser version via GitHub Pages (`gh-pages`), with SHA-256 checksums (`SHA256SUMS`) published for release artifacts.
 
 ### Installation
 - **Linux:** Pardus 19–23 / Debian 12+ (AppImage or Python 3.10+)
@@ -102,7 +102,7 @@
 - [x] 6-strategy smart scheduler, strict 3+ consecutive block, PE overlap panel
 - [x] MEB staff scraper, OCR importer, 3 export styles
 - [x] Browser-based Pyodide WASM version (`gh-pages`)
-- [x] Automated AppImage + Windows EXE release workflow (GitHub Actions)
+- [x] Automated AppImage + Windows EXE release workflow (GitHub Actions) with SHA-256 checksums
 - [ ] Further mobile touch drag-and-drop improvements
 - [ ] Cloud backup / sync across devices
 
@@ -128,7 +128,7 @@ Contributions are what make the open-source community an amazing place to learn,
 - **MEB Kadro Çekme:** Okulun `teskilat.php` URL'si ile müdür ve öğretmenleri branş eşleştirmeleriyle içe aktarın.
 - **OCR ile Program Aktarma:** Mevcut ders programı görsellerini veya PDF'lerini düzenlenebilir dijital programa dönüştürün.
 - **3 Farklı Baskı Stili:** MEB Klasik (`S.No` kadro/yer tablosu), reklamsız aSc tarzı blok düzen ve Modern Yuvarlatılmış Kartlar.
-- **Çapraz Platform:** Masaüstü uygulaması (AppImage / Windows `.exe`) ve kurulum gerektirmeyen tarayıcı sürümü (`gh-pages`).
+- **Çapraz Platform:** Masaüstü uygulaması (AppImage / Windows `.exe`) ve kurulum gerektirmeyen tarayıcı sürümü (`gh-pages`); sürüm dosyaları için SHA-256 doğrulama toplamları (`SHA256SUMS`).
 
 ### Kurulum
 - **Linux:** Pardus 19–23 / Debian 12 ve üzeri (AppImage veya Python 3.10+)
@@ -170,7 +170,7 @@ Contributions are what make the open-source community an amazing place to learn,
 - [x] 6 stratejili akıllı dağıtım, kesin 3+ ardışık engel ve Beden çakışma paneli
 - [x] MEB kadro çekme, OCR aktarımı ve 3 baskı stili
 - [x] Tarayıcıda çalışan Pyodide WASM web sürümü (`gh-pages`)
-- [x] GitHub Actions ile otomatik AppImage + Windows EXE derleme/release
+- [x] GitHub Actions ile otomatik AppImage + Windows EXE derleme/release ve SHA-256 doğrulama toplamları
 - [ ] Mobil dokunmatik sürükle-bırak iyileştirmeleri
 - [ ] Cihazlar arası bulut yedekleme / senkronizasyon
 

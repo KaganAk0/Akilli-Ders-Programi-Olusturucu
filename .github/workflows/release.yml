@@ -80,9 +80,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
+      - name: Generate SHA-256 checksums
+        run: |
+          {
+            (cd artifacts/linux-appimage && sha256sum DersProgramiOlusturucu-x86_64.AppImage)
+            (cd artifacts/windows-exe && sha256sum DersProgramiOlusturucu.exe)
+          } > SHA256SUMS
+          cat SHA256SUMS
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             artifacts/linux-appimage/DersProgramiOlusturucu-x86_64.AppImage
             artifacts/windows-exe/DersProgramiOlusturucu.exe
+            SHA256SUMS
