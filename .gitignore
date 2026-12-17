@@ -9,7 +9,9 @@ __pycache__/
 
 # Build / Release binaries (repoya konmaz)
 build/
+build_win/
 dist/
+dist_win/
 *.spec
 *.exe
 *.AppImage
@@ -28,5 +30,10 @@ test_out/
 *.jpg
 *.jpeg
 *.xlsx
+*.log
 .DS_Store
 Thumbs.db
+
+# IDE / Editör
+.vscode/
+.idea/
