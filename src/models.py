@@ -327,6 +327,7 @@ class SchoolConfig:
     creation_date: str = field(default_factory=lambda: date.today().strftime("%d/%m/%Y"))
     style_id: int = 1  # 1: MEB Klasik, 2: aSc Reklamsız, 3: Modern Radiuslu
     avoid_pe_overlap: bool = True  # Beden/Spor derslerini farklı sınıflarda aynı saate getirmemeye çalış
+    block_three_consecutive: bool = True  # Aynı dersin 3+ kez art arda gelmesini kesin olarak engelle
     # A4 kenar boşlukları (mm cinsinden tam sayıya yuvarlanmış)
     margin_top_mm: int = 10
     margin_bottom_mm: int = 10
@@ -362,6 +363,7 @@ class SchoolConfig:
             "creation_date": self.creation_date,
             "style_id": self.style_id,
             "avoid_pe_overlap": self.avoid_pe_overlap,
+            "block_three_consecutive": self.block_three_consecutive,
             "margin_top_mm": self.margin_top_mm,
             "margin_bottom_mm": self.margin_bottom_mm,
             "margin_left_mm": self.margin_left_mm,
@@ -386,6 +388,7 @@ class SchoolConfig:
             creation_date=d.get("creation_date", date.today().strftime("%d/%m/%Y")),
             style_id=int(d.get("style_id", 1)),
             avoid_pe_overlap=bool(d.get("avoid_pe_overlap", True)),
+            block_three_consecutive=bool(d.get("block_three_consecutive", True)),
             margin_top_mm=int(round(float(d.get("margin_top_mm", 10)))),
             margin_bottom_mm=int(round(float(d.get("margin_bottom_mm", 10)))),
             margin_left_mm=int(round(float(d.get("margin_left_mm", 10)))),

@@ -39,7 +39,7 @@ from ..models import (
     TimeSlot,
     make_teacher_abbr,
 )
-from ..scheduler import compute_schedule_analytics, generate_smart_schedules
+from ..scheduler import compute_pe_overlaps, compute_schedule_analytics, generate_smart_schedules
 from ..scraper import fetch_meb_staff
 
 
@@ -293,6 +293,16 @@ class MultiModeWidget(QWidget):
         self.chk_avoid_pe.toggled.connect(self._on_avoid_pe_toggled)
         r_lay.addWidget(self.chk_avoid_pe)
 
+        self.chk_block_three = QCheckBox("Aynı dersin 3+ kez art arda gelmesini kesin engelle")
+        self.chk_block_three.setToolTip("İşaretliyken aynı dersin bir günde 3 veya daha fazla kez art arda gelmesi algoritma tarafından garanti olarak engellenir")
+        self.chk_block_three.toggled.connect(self._on_block_three_toggled)
+        r_lay.addWidget(self.chk_block_three)
+
+        btn_pe_panel = QPushButton("Beden Çakışma Paneli")
+        btn_pe_panel.setToolTip("Hangi sınıfların Beden Eğitimi / Spor derslerinin aynı gün-saatte kesiştiğini gösterir")
+        btn_pe_panel.clicked.connect(self._show_pe_overlap_panel)
+        r_lay.addWidget(btn_pe_panel)
+
         btn_run = QPushButton("Akıllı Algoritma ile Tüm Programları Oluştur")
         btn_run.setStyleSheet("background-color: #1E3A5F; color: white; font-weight: bold; padding: 10px;")
         btn_run.clicked.connect(self._run_smart_scheduler)
@@ -321,6 +331,7 @@ class MultiModeWidget(QWidget):
             self.edt_principal_title.setText(self.cfg.principal_title)
             self.edt_date.setText(self.cfg.creation_date)
             self.chk_avoid_pe.setChecked(self.cfg.avoid_pe_overlap)
+            self.chk_block_three.setChecked(bool(getattr(self.cfg, "block_three_consecutive", True)))
 
             # Ders saatleri
             self.tbl_slots.setRowCount(len(self.cfg.time_slots))
@@ -654,6 +665,48 @@ class MultiModeWidget(QWidget):
         if not self._loading:
             self.cfg.avoid_pe_overlap = bool(checked)
 
+    def _on_block_three_toggled(self, checked: bool) -> None:
+        if not self._loading:
+            self.cfg.block_three_consecutive = bool(checked)
+
+    def _show_pe_overlap_panel(self) -> None:
+        overlaps = compute_pe_overlaps(self.cfg)
+        dlg = QDialog(self)
+        dlg.setWindowTitle("Beden Eğitimi / Spor Çakışma Paneli")
+        dlg.resize(820, 480)
+        lay = QVBoxLayout(dlg)
+
+        if not overlaps:
+            lay.addWidget(QLabel("Şu anda farklı sınıfların beden/spor dersleri aynı gün-saatte çakışmıyor."))
+            tbl = None
+        else:
+            lay.addWidget(QLabel(
+                f"Toplam {len(overlaps)} farklı gün-saatte Beden Eğitimi / Spor dersi çakışıyor. "
+                "Aşağıdaki tabloda hangi sınıfların kesiştiğini görebilirsiniz."
+            ))
+            tbl = QTableWidget(len(overlaps), 5)
+            tbl.setHorizontalHeaderLabels(["Gün", "Ders No", "Saat", "Çakışan Sınıflar", "Dersler"])
+            tbl.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+            tbl.setEditTriggers(QTableWidget.NoEditTriggers)
+            for r, ov in enumerate(overlaps):
+                saat = f"{ov['start']} - {ov['end']}" if ov["start"] or ov["end"] else ""
+                vals = [
+                    ov["day"],
+                    str(ov["period"]),
+                    saat,
+                    ", ".join(ov["classes"]),
+                    ", ".join(ov["subjects"]),
+                ]
+                for c, val in enumerate(vals):
+                    tbl.setItem(r, c, QTableWidgetItem(val))
+            lay.addWidget(tbl, 1)
+
+        btns = QDialogButtonBox(QDialogButtonBox.Close)
+        btns.rejected.connect(dlg.reject)
+        btns.accepted.connect(dlg.accept)
+        lay.addWidget(btns)
+        dlg.exec()
+
     def _update_cls_assign_teacher(self, idx: int, tname: str) -> None:
         crow = self.lst_classes.currentRow()
         if not (0 <= crow < len(self.cfg.classes)):
@@ -820,5 +873,11 @@ class MultiModeWidget(QWidget):
             lines.extend(report.warnings)
         else:
             lines.append("\nTüm sınıflar çakışmasız ve dengeli biçimde yerleştirildi!")
+        overlaps = compute_pe_overlaps(self.cfg)
+        if overlaps:
+            lines.append(
+                f"\nBeden/Spor çakışması: {len(overlaps)} gün-saat. "
+                "Detaylar için 'Beden Çakışma Paneli' düğmesini kullanın."
+            )
         self.txt_report.setPlainText("\n".join(lines))
         self.schedulesGenerated.emit()

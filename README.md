@@ -62,9 +62,9 @@
 - **Single Mode (Canva-Style Editor):** Click any header, date, principal name, time slot, or lesson cell to edit live; drag-and-drop teachers/lessons directly onto the A4 canvas; adjust integer mm margins.
 - **Multi Mode (Smart School Planner):**
   - Bulk class generator (e.g., `8/A` to `8/F`) and Copy/Paste classes with teachers (preserving homeroom teacher).
-  - Subject difficulty/effort scores (`1–10`) with `+1` consecutive-lesson penalty so heavy courses never pile up on one day.
+  - Subject difficulty/effort scores (`1–10`) balanced evenly across days (without extra per-period stacking penalties), plus an optional hard checkbox that strictly prevents the same lesson from appearing 3+ times consecutively.
   - Linked elective grouping (e.g., `SÇEV → FEN`, `SPOR → BED`) to prevent back-to-back same-branch marathons.
-  - Teacher unavailable-day constraints and optional PE/Gym overlap avoidance across classes.
+  - Teacher unavailable-day constraints and optional PE/Gym overlap avoidance across classes, with a dedicated **PE Overlap Panel** showing exactly which classes' Physical Education lessons collide on the same day/period.
   - Branch-filtered teacher dropdowns with an **Exception (İstisna)** checkbox to pick from the entire staff when needed.
   - Multi-strategy simulation (6 runs) with automatic zero-reset re-planning if any slot fails.
 - **MEB K12 Staff Scraper:** Paste a school's `teskilat.php` URL to import the principal and teachers with branch mappings.
@@ -108,7 +108,9 @@
   - **Kademe Desteği:** Varsayılan Ortaokul (5-8) derslerinin yanında tek tıkla **İlkokul (1-4)** veya **Lise (9-12)** müfredatı yükleyin.
   - **Toplu Sınıf & Kopyala/Yapıştır:** Örn. `8/A`–`8/F` arası toplu şube açın; sınıfları öğretmenleriyle birlikte (sınıf öğretmeni hariç) kopyalayıp yapıştırın.
   - **Branşa Özel Öğretmen & İstisna Tiki:** Öğretmen seçerken yalnızca ilgili branş listelenir; **İstisna** tiki işaretlendiğinde tüm okul kadrosundan seçim yapılabilir.
-  - **Akıllı Dağıtım & Çoklu Simülasyon:** 6 farklı stratejiyle en iyi programı simüle eder; yerleşemeyen ders olursa 0'dan yeniden planlar. Uğraş puanlarını (`+1` ardışık ceza dahil) günlere eşit dağıtır, öğretmen boş günlerine uyar, bağlı seçmeli dersleri (`SÇEV → FEN`, `SPOR → BED`) ayırır ve Beden Eğitimi saha çakışmasını önler.
+  - **Akıllı Dağıtım & Çoklu Simülasyon:** 6 farklı stratejiyle en iyi programı simüle eder; yerleşemeyen ders olursa 0'dan yeniden planlar. Uğraş puanlarını (ek ardışık ceza olmadan) günlere eşit dağıtır, öğretmen boş günlerine uyar, bağlı seçmeli dersleri (`SÇEV → FEN`, `SPOR → BED`) ayırır ve Beden Eğitimi saha çakışmasını önler.
+  - **Kesin Ardışık Engel:** "Aynı dersin 3+ kez art arda gelmesini kesin engelle" tiki işaretliyken aynı dersin bir günde 3 veya daha fazla kez üst üste gelmesi garanti olarak engellenir.
+  - **Beden Çakışma Paneli:** Hangi sınıfların Beden Eğitimi / Spor derslerinin hangi gün ve saatte kesiştiğini tablo halinde gösterir.
 - **MEB Sitesinden Kadro Çekme & OCR:** Okul teşkilat URL'si ile kadroyu otomatik çekin veya mevcut program görsel/PDF'ini OCR ile dijitale aktarın.
 - **Uygulama İçi ve Ayrı Dosya Kayıt:** Profilleri uygulama içine (`configs/`) veya ayrı `.json` dosyası olarak kaydedin.
 

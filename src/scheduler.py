@@ -77,6 +77,7 @@ def _effective_group(subjects_map: Dict[str, Subject], code: str) -> str:
 def _score_class_grid(
     grid: List[List[ScheduleCell]],
     subjects_map: Dict[str, Subject],
+    block_three_consecutive: bool = True,
 ) -> float:
     """Bir sınıfın haftalık programının ceza puanını hesaplar (düşük = daha iyi ve dengeli)."""
     num_days = len(grid)
@@ -112,9 +113,6 @@ def _score_class_grid(
             sc = subj.score if subj else 5
             grp = _effective_group(subjects_map, code)
             day_score += sc
-            # Ardışık aynı/bağlı derste uğraş puanına +1 ceza ekle
-            if p > 0 and prev_group == grp:
-                day_score += 1
             subj_counts_today[code] = subj_counts_today.get(code, 0) + 1
             group_counts_today[grp] = group_counts_today.get(grp, 0) + 1
 
@@ -125,7 +123,7 @@ def _score_class_grid(
             # Aynı dersten ardışık kontrol
             if p > 0 and grid[d][p - 1].subject_code.strip() == code:
                 consec_same += 1
-                if consec_same >= 3:
+                if block_three_consecutive and consec_same >= 3:
                     penalty += 1500.0  # 3+ ardışık aynı ders kesinlikle yok
             else:
                 consec_same = 1
@@ -202,6 +200,55 @@ def _is_gym_subject(code: str) -> bool:
     return u in ("BED", "SPOR")
 
 
+def _has_three_consecutive_same(grid: List[List[ScheduleCell]]) -> bool:
+    """Herhangi bir günde aynı ders kodu 3 veya daha fazla kez art arda geliyor mu?"""
+    for row in grid:
+        prev = ""
+        run = 0
+        for cell in row:
+            code = cell.subject_code.strip()
+            if code and code == prev:
+                run += 1
+            else:
+                prev = code
+                run = 1 if code else 0
+            if code and run >= 3:
+                return True
+    return False
+
+
+def compute_pe_overlaps(cfg: SchoolConfig) -> List[dict]:
+    """
+    Beden Eğitimi / Spor derslerinin aynı gün-saatte birden fazla sınıfta
+    çakıştığı tüm slotları döndürür. Panel ve rapor için kullanılır.
+    """
+    num_days = len(cfg.days)
+    num_periods = len(cfg.time_slots)
+    overlaps: List[dict] = []
+    for cls in cfg.classes:
+        cls.ensure_grid(num_days, num_periods)
+    for d in range(num_days):
+        for p in range(num_periods):
+            entries: List[Tuple[str, str]] = []
+            for cls in cfg.classes:
+                cell = cls.grid[d][p]
+                if _is_gym_subject(cell.subject_code):
+                    entries.append((cls.class_name, cell.subject_code.strip().upper()))
+            if len(entries) >= 2:
+                ts = cfg.time_slots[p] if p < len(cfg.time_slots) else None
+                overlaps.append({
+                    "day_idx": d,
+                    "period_idx": p,
+                    "day": cfg.days[d],
+                    "period": p + 1,
+                    "start": ts.start if ts else "",
+                    "end": ts.end if ts else "",
+                    "classes": [e[0] for e in entries],
+                    "subjects": [e[1] for e in entries],
+                })
+    return overlaps
+
+
 def _run_single_attempt(
     cfg: SchoolConfig,
     seed: int,
@@ -214,6 +261,7 @@ def _run_single_attempt(
     num_periods = len(cfg.time_slots)
     subjects_map = cfg.subjects_map()
     prio_set = priority_classes or set()
+    block_three = bool(getattr(cfg, "block_three_consecutive", True))
 
     day_name_to_idx = {d.strip().lower(): i for i, d in enumerate(cfg.days)}
     teacher_unavail: Dict[str, Set[int]] = {}
@@ -299,6 +347,21 @@ def _run_single_attempt(
                 for tk in tkeys:
                     if (tk, d, p) in busy:
                         return False
+            if block_three:
+                code_wanted = a.subject_code.strip()
+                row = cls.grid[d]
+                left = 0
+                i = start_p - 1
+                while i >= 0 and row[i].subject_code.strip() == code_wanted:
+                    left += 1
+                    i -= 1
+                right = 0
+                i = start_p + length
+                while i < num_periods and row[i].subject_code.strip() == code_wanted:
+                    right += 1
+                    i += 1
+                if left + length + right >= 3:
+                    return False
             return True
 
         best_choice: Optional[Tuple[float, int, int]] = None
@@ -315,7 +378,7 @@ def _run_single_attempt(
                             teacher_name=a.teacher_name,
                             room=a.room,
                         )
-                    cost = _score_class_grid(cls.grid, subjects_map)
+                    cost = _score_class_grid(cls.grid, subjects_map, block_three)
                     if cfg.avoid_pe_overlap and is_gym:
                         for off in range(task.block_len):
                             cost += 240.0 * pe_slot_counts.get((d, p + off), 0)
@@ -336,6 +399,18 @@ def _run_single_attempt(
                         if not cls.grid[d][p + off].is_empty() or any((tk, d, p + off) in busy for tk in tkeys):
                             ok = False
                             break
+                    if ok and block_three:
+                        for off in range(task.block_len):
+                            cls.grid[d][p + off] = ScheduleCell(
+                                subject_code=a.subject_code,
+                                teacher_abbr=a.teacher_abbr,
+                                teacher_name=a.teacher_name,
+                                room=a.room,
+                            )
+                        if _has_three_consecutive_same(cls.grid):
+                            ok = False
+                        for off in range(task.block_len):
+                            cls.grid[d][p + off] = ScheduleCell()
                     if ok:
                         best_choice = (9999.0, d, p)
                         break
@@ -370,7 +445,10 @@ def _run_single_attempt(
                                 teacher_name=a.teacher_name,
                                 room=a.room,
                             )
-                            c_val = _score_class_grid(cls.grid, subjects_map)
+                            if block_three and _has_three_consecutive_same(cls.grid):
+                                cls.grid[d][p] = ScheduleCell()
+                                continue
+                            c_val = _score_class_grid(cls.grid, subjects_map, block_three)
                             if cfg.avoid_pe_overlap and is_gym:
                                 c_val += 240.0 * pe_slot_counts.get((d, p), 0)
                             cls.grid[d][p] = ScheduleCell()
@@ -420,6 +498,9 @@ def _run_single_attempt(
                         continue
                     if not any((tk, d_e, p_e) in busy for tk in tkeys):
                         cls.grid[d_e][p_e] = ScheduleCell(a.subject_code, a.teacher_abbr, a.teacher_name, a.room)
+                        if block_three and _has_three_consecutive_same(cls.grid):
+                            cls.grid[d_e][p_e] = ScheduleCell()
+                            continue
                         for tk in tkeys:
                             busy.add((tk, d_e, p_e))
                         done_one = True
@@ -446,10 +527,14 @@ def _run_single_attempt(
                             if any((tk, d_e, p_e) in busy for tk in cand_tkeys):
                                 continue
                             cls.grid[d_e][p_e] = cand
+                            cls.grid[d_f][p_f] = ScheduleCell(a.subject_code, a.teacher_abbr, a.teacher_name, a.room)
+                            if block_three and _has_three_consecutive_same(cls.grid):
+                                cls.grid[d_e][p_e] = ScheduleCell()
+                                cls.grid[d_f][p_f] = cand
+                                continue
                             for tk in cand_tkeys:
                                 busy.discard((tk, d_f, p_f))
                                 busy.add((tk, d_e, p_e))
-                            cls.grid[d_f][p_f] = ScheduleCell(a.subject_code, a.teacher_abbr, a.teacher_name, a.room)
                             for tk in tkeys:
                                 busy.add((tk, d_f, p_f))
                             done_one = True
@@ -463,7 +548,7 @@ def _run_single_attempt(
     # İkinci aşama: Hill Climbing + Yoğun sınıflar için formül tabanlı ekstra dengeleme
     total_class_cost = 0.0
     for cls in cfg.classes:
-        current_cost = _score_class_grid(cls.grid, subjects_map)
+        current_cost = _score_class_grid(cls.grid, subjects_map, block_three)
         iters = 600
         for step in range(iters):
             d1, p1 = rng.randrange(num_days), rng.randrange(num_periods)
@@ -485,7 +570,10 @@ def _run_single_attempt(
                 continue
 
             cls.grid[d1][p1], cls.grid[d2][p2] = c2, c1
-            new_cost = _score_class_grid(cls.grid, subjects_map)
+            if block_three and _has_three_consecutive_same(cls.grid):
+                cls.grid[d1][p1], cls.grid[d2][p2] = c1, c2
+                continue
+            new_cost = _score_class_grid(cls.grid, subjects_map, block_three)
             if new_cost < current_cost:
                 for tk in tk1:
                     busy.discard((tk, d1, p1))
@@ -586,8 +674,6 @@ def compute_schedule_analytics(
                     subj = subjects_map.get(code)
                     s_total += subj.score if subj else 5
                     grp = _effective_group(subjects_map, code)
-                    if p > 0 and prev_grp == grp:
-                        s_total += 1
                     prev_grp = grp
                     for tk in _teacher_keys(cell.teacher_name, cell.teacher_abbr):
                         slot_map = slot_teachers.setdefault((d, p), {})
