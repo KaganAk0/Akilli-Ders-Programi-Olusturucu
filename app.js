@@ -65,6 +65,7 @@ function defaultConfig() {
     creation_date: today,
     style_id: 1,
     avoid_pe_overlap: true,
+    block_three_consecutive: true,
     margin_top_mm: 10,
     margin_bottom_mm: 10,
     margin_left_mm: 10,
@@ -342,6 +343,8 @@ function renderMulti() {
   document.getElementById("mPrincipal").value = cfg.principal_name;
   document.getElementById("mDate").value = cfg.creation_date;
   document.getElementById("chkAvoidPe").checked = !!cfg.avoid_pe_overlap;
+  document.getElementById("chkBlockThree").checked = cfg.block_three_consecutive !== false;
+  renderPeOverlapPanel();
 
   const tbT = document.getElementById("tblTeachersBody");
   tbT.innerHTML = cfg.teachers.map((t, i) => `
@@ -385,6 +388,59 @@ function renderMulti() {
   }
 }
 
+function computePeOverlaps() {
+  const gym = new Set(["BED", "SPOR"]);
+  const overlaps = [];
+  const days = cfg.days || [];
+  const slots = cfg.time_slots || [];
+  const classes = cfg.classes || [];
+  for (let d = 0; d < days.length; d++) {
+    for (let p = 0; p < slots.length; p++) {
+      const entries = [];
+      classes.forEach(cls => {
+        const cell = (cls.grid && cls.grid[d] && cls.grid[d][p]) || null;
+        const code = cell && cell.subject_code ? cell.subject_code.trim().toUpperCase() : "";
+        if (gym.has(code)) entries.push({ cls: cls.class_name, code });
+      });
+      if (entries.length >= 2) {
+        overlaps.push({
+          day: days[d],
+          period: p + 1,
+          start: slots[p].start || "",
+          end: slots[p].end || "",
+          classes: entries.map(e => e.cls),
+          subjects: entries.map(e => e.code),
+        });
+      }
+    }
+  }
+  return overlaps;
+}
+
+function renderPeOverlapPanel() {
+  const box = document.getElementById("peOverlapPanel");
+  if (!box) return;
+  const overlaps = computePeOverlaps();
+  if (!overlaps.length) {
+    box.innerHTML = '<p style="font-size:12px;color:#64748b">Şu anda farklı sınıfların beden/spor dersleri aynı gün-saatte çakışmıyor.</p>';
+    return;
+  }
+  const rows = overlaps.map(ov => `
+    <tr>
+      <td>${ov.day}</td>
+      <td>${ov.period}</td>
+      <td>${ov.start} - ${ov.end}</td>
+      <td>${ov.classes.join(", ")}</td>
+      <td>${ov.subjects.join(", ")}</td>
+    </tr>`).join("");
+  box.innerHTML = `
+    <p style="font-size:12px;color:#475569">Toplam ${overlaps.length} farklı gün-saatte Beden Eğitimi / Spor dersi çakışıyor.</p>
+    <table class="data-table">
+      <thead><tr><th>Gün</th><th>Ders No</th><th>Saat</th><th>Çakışan Sınıflar</th><th>Dersler</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
 async function runWasmScheduler() {
   const out = document.getElementById("wasmReport");
   if (!wasmReady) {
@@ -393,6 +449,7 @@ async function runWasmScheduler() {
   }
   out.textContent = "6 stratejili akıllı simülasyon çalışıyor...";
   cfg.avoid_pe_overlap = document.getElementById("chkAvoidPe").checked;
+  cfg.block_three_consecutive = document.getElementById("chkBlockThree").checked;
   pyodide.globals.set("cfg_json_in", JSON.stringify(cfg));
   const resStr = await pyodide.runPythonAsync("run_smart_schedule_wasm(cfg_json_in)");
   const res = JSON.parse(resStr);
@@ -401,8 +458,11 @@ async function runWasmScheduler() {
   const lines = Object.entries(res.report).map(([k, arr]) => `[${k}] Günlük Uğraş Puanları: ${arr.join(", ")}`);
   if (res.unplaced.length) lines.push("Yerleşmeyenler: " + JSON.stringify(res.unplaced));
   else lines.push("Tüm sınıflar çakışmasız ve dengeli yerleştirildi!");
+  const overlaps = computePeOverlaps();
+  if (overlaps.length) lines.push(`Beden/Spor çakışması: ${overlaps.length} gün-saat. Detaylar panelde.`);
   out.textContent = lines.join("\n");
   renderSingle();
+  renderMulti();
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -474,6 +534,11 @@ window.addEventListener("DOMContentLoaded", () => {
     saveLocal(); renderMulti();
   };
   document.getElementById("btnRunWasm").onclick = runWasmScheduler;
+  document.getElementById("btnPePanel").onclick = () => {
+    const panel = document.getElementById("peOverlapPanel");
+    panel.classList.toggle("panel-hidden");
+    if (!panel.classList.contains("panel-hidden")) renderPeOverlapPanel();
+  };
 
   document.getElementById("btnExportPdf").onclick = () => window.print();
   document.getElementById("btnExportPng").onclick = async () => {

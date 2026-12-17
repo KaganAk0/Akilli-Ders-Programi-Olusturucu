@@ -69,7 +69,37 @@ def _eff_grp(smap, code):
         return s["linked_subject"]
     return code
 
-def _score_grid(grid, smap):
+def _has_three_consec(grid):
+    for row in grid:
+        prev = ""
+        run = 0
+        for c in row:
+            code = c.get("subject_code", "").strip()
+            if code and code == prev:
+                run += 1
+            else:
+                prev = code
+                run = 1 if code else 0
+            if code and run >= 3:
+                return True
+    return False
+
+
+def _would_make_three_consec(grid, d, start_p, length, code):
+    row = grid[d]
+    left = 0
+    i = start_p - 1
+    while i >= 0 and row[i].get("subject_code", "").strip() == code:
+        left += 1
+        i -= 1
+    right = 0
+    i = start_p + length
+    while i < len(row) and row[i].get("subject_code", "").strip() == code:
+        right += 1
+        i += 1
+    return left + length + right >= 3
+
+def _score_grid(grid, smap, block_three=True):
     num_days = len(grid)
     num_p = len(grid[0]) if num_days else 0
     scores = []
@@ -92,7 +122,6 @@ def _score_grid(grid, smap):
             grp = _eff_grp(smap, code)
             ds += sc
             if p > 0 and prev_g == grp:
-                ds += 1  # +1 ardisik ugras puani cezasi
                 cg += 1
                 if cg >= 3: pen += 1200.0
             else:
@@ -100,7 +129,7 @@ def _score_grid(grid, smap):
             prev_g = grp
             if p > 0 and grid[d][p-1].get("subject_code", "").strip() == code:
                 cs += 1
-                if cs >= 3: pen += 1500.0
+                if block_three and cs >= 3: pen += 1500.0
             else:
                 cs = 1
             s_cnt[code] = s_cnt.get(code, 0) + 1
@@ -134,6 +163,7 @@ def run_smart_schedule_wasm(cfg_json: str) -> str:
     num_p = len(cfg.get("time_slots", []))
     smap = {s["code"]: s for s in cfg.get("subjects", [])}
     avoid_pe = bool(cfg.get("avoid_pe_overlap", True))
+    block_three = bool(cfg.get("block_three_consecutive", True))
 
     day_map = {d.strip().lower(): i for i, d in enumerate(days)}
     unavail = {}
@@ -181,10 +211,12 @@ def run_smart_schedule_wasm(cfg_json: str) -> str:
                 same_g = sum(1 for p in range(num_p) if cs["grid"][d][p]["subject_code"] and _eff_grp(smap, cs["grid"][d][p]["subject_code"]) == grp)
                 if same_g + bl > 2: continue
                 for p in range(num_p - bl + 1):
+                    if block_three and _would_make_three_consec(cs["grid"], d, p, bl, a["subject_code"].strip()):
+                        continue
                     if all(not cs["grid"][d][p+o]["subject_code"] and (tn, d, p+o) not in busy for o in range(bl)):
                         for o in range(bl):
                             cs["grid"][d][p+o] = {"subject_code": a["subject_code"], "teacher_abbr": a.get("teacher_abbr", ""), "teacher_name": a.get("teacher_name", "")}
-                        cost = _score_grid(cs["grid"], smap)
+                        cost = _score_grid(cs["grid"], smap, block_three)
                         if avoid_pe and is_gym:
                             cost += sum(240.0 * pe_slots.get((d, p+o), 0) for o in range(bl))
                         for o in range(bl):
@@ -202,7 +234,7 @@ def run_smart_schedule_wasm(cfg_json: str) -> str:
 
         tot_cost = 0.0
         for cs in classes:
-            cur = _score_grid(cs["grid"], smap)
+            cur = _score_grid(cs["grid"], smap, block_three)
             for _ in range(300):
                 d1, p1 = rng.randrange(num_days), rng.randrange(num_p)
                 d2, p2 = rng.randrange(num_days), rng.randrange(num_p)
@@ -212,7 +244,10 @@ def run_smart_schedule_wasm(cfg_json: str) -> str:
                 if d2 in unavail.get(t1, set()) or d1 in unavail.get(t2, set()): continue
                 if (t1 and (t1, d2, p2) in busy) or (t2 and (t2, d1, p1) in busy): continue
                 cs["grid"][d1][p1], cs["grid"][d2][p2] = c2, c1
-                nc = _score_grid(cs["grid"], smap)
+                if block_three and _has_three_consec(cs["grid"]):
+                    cs["grid"][d1][p1], cs["grid"][d2][p2] = c1, c2
+                    continue
+                nc = _score_grid(cs["grid"], smap, block_three)
                 if nc < cur:
                     if t1: busy.discard((t1, d1, p1)); busy.add((t1, d2, p2))
                     if t2: busy.discard((t2, d2, p2)); busy.add((t2, d1, p1))
@@ -239,7 +274,6 @@ def run_smart_schedule_wasm(cfg_json: str) -> str:
                 if cd:
                     st += int(smap.get(cd, {}).get("score", 5))
                     g = _eff_grp(smap, cd)
-                    if p > 0 and pg == g: st += 1
                     pg = g
                 else:
                     pg = ""
